@@ -243,7 +243,7 @@ export async function generateScript(input: ScriptInput): Promise<GeneratedScrip
         { role: "user", content: userPrompt },
       ],
       temperature: 0.8,
-      max_tokens: 16000,
+      max_tokens: 8192,
       ...reasoningParams(input.llmConfig.baseUrl),
     });
   } catch (e: unknown) {
@@ -284,7 +284,7 @@ export async function generateTopicScript(input: TopicScriptGenInput): Promise<G
         { role: "user", content: userPrompt },
       ],
       temperature: 0.85,
-      max_tokens: 16000,
+      max_tokens: 8192,
       ...reasoningParams(input.llmConfig.baseUrl),
     });
   } catch (e: unknown) {

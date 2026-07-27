@@ -10,6 +10,29 @@ import {
   type VideoGenParams,
 } from "@/lib/gen-params";
 import { ATLAS_BASE_URL, ATLAS_ONEKEY_MODELS, fillAtlasModelDefaults } from "@/lib/atlas-onekey";
+import { SERVER_CONFIG_REF, isServerConfigRef } from "@/lib/server-config-ref";
+
+interface PublicServerConfig {
+  llm: {
+    configured: boolean;
+    provider: string;
+    baseUrl: string;
+    model: string;
+    visionModel: string;
+  };
+  providers: Record<string, { configured: boolean; baseUrl: string }>;
+  tts: {
+    configured: boolean;
+    enabled: boolean;
+    provider: "minimax";
+    baseUrl: string;
+    model: string;
+    voice: string;
+    speed: number;
+    groupId?: string;
+  };
+  defaults: { imageModel: string; videoModel: string };
+}
 
 // AI Provider 配置
 export interface ProviderSetting {
@@ -84,6 +107,8 @@ interface SettingsState {
   setVideoParams: (params: VideoGenParams) => void;
   /** 一个 Atlas Key 一键接入：脚本+看图+生图+生视频+配音全配好（不覆盖用户已选模型/已开的配音） */
   applyAtlasOneKey: (apiKey: string) => void;
+  /** Apply non-secret runtime defaults exposed by the server. */
+  applyServerConfig: (config: PublicServerConfig) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -170,6 +195,61 @@ export const useSettingsStore = create<SettingsState>()(
             tts: state.tts.enabled
               ? state.tts
               : { ...state.tts, enabled: true, provider: "atlas", baseUrl: ATLAS_BASE_URL, model: "", voice: "" },
+          };
+        }),
+      applyServerConfig: (config) =>
+        set((state) => {
+          const providers = { ...state.providers };
+          for (const [name, serverProvider] of Object.entries(config.providers)) {
+            const current = providers[name] ?? { enabled: false, apiKey: "" };
+            if (serverProvider.configured) {
+              providers[name] = {
+                ...current,
+                enabled: true,
+                apiKey: SERVER_CONFIG_REF,
+                baseUrl: current.baseUrl || serverProvider.baseUrl,
+              };
+            } else if (!serverProvider.configured && isServerConfigRef(current.apiKey)) {
+              providers[name] = { ...current, enabled: false, apiKey: "" };
+            }
+          }
+
+          const llm =
+            config.llm.configured
+              ? {
+                  provider: config.llm.provider,
+                  baseUrl: state.llm.baseUrl || config.llm.baseUrl,
+                  apiKey: SERVER_CONFIG_REF,
+                  model: state.llm.model || config.llm.model,
+                  visionModel: state.llm.visionModel || config.llm.visionModel,
+                }
+              : !config.llm.configured && isServerConfigRef(state.llm.apiKey)
+                ? { provider: "", baseUrl: "", apiKey: "", model: "", visionModel: "" }
+                : state.llm;
+
+          const tts =
+            config.tts.configured
+              ? {
+                  ...state.tts,
+                  enabled: config.tts.enabled,
+                  provider: config.tts.provider,
+                  baseUrl: state.tts.baseUrl || config.tts.baseUrl,
+                  apiKey: SERVER_CONFIG_REF,
+                  model: state.tts.model || config.tts.model,
+                  voice: state.tts.voice || config.tts.voice,
+                  speed: state.tts.speed || config.tts.speed,
+                  groupId: state.tts.groupId || config.tts.groupId,
+                }
+              : !config.tts.configured && isServerConfigRef(state.tts.apiKey)
+                ? { ...state.tts, enabled: false, apiKey: "" }
+                : state.tts;
+
+          return {
+            providers,
+            llm,
+            tts,
+            defaultImageModel: state.defaultImageModel || config.defaults.imageModel,
+            defaultVideoModel: state.defaultVideoModel || config.defaults.videoModel,
           };
         }),
     }),

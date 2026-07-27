@@ -11,6 +11,7 @@ import { rerankShotCandidates, type RerankShot, type SemanticLLMConfig } from "@
 import { mapWithConcurrency } from "@/lib/concurrency";
 import type { StockSourceId, StockMediaType, StockOrientation } from "@/lib/providers/stock-types";
 import { apiError } from "@/lib/api-error";
+import { resolveLLMConfig } from "@/lib/server-runtime-config";
 
 const SAFE_ID = /^[a-zA-Z0-9\-]+$/;
 
@@ -54,9 +55,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const apiKeys = (body.apiKeys as Record<string, string>) ?? {};
   const force = body.force === true;
   const llmRaw = body.llmConfig as { baseUrl?: unknown; apiKey?: unknown; model?: unknown } | undefined;
+  const resolvedLLM = resolveLLMConfig(
+    llmRaw
+      ? {
+          baseUrl: typeof llmRaw.baseUrl === "string" ? llmRaw.baseUrl : undefined,
+          apiKey: typeof llmRaw.apiKey === "string" ? llmRaw.apiKey : undefined,
+          model: typeof llmRaw.model === "string" ? llmRaw.model : undefined,
+        }
+      : undefined
+  );
   const llm: SemanticLLMConfig | null =
-    llmRaw && typeof llmRaw.baseUrl === "string" && llmRaw.baseUrl && typeof llmRaw.model === "string" && llmRaw.model
-      ? { baseUrl: llmRaw.baseUrl, model: llmRaw.model, apiKey: typeof llmRaw.apiKey === "string" ? llmRaw.apiKey : undefined }
+    resolvedLLM.baseUrl && resolvedLLM.model
+      ? { baseUrl: resolvedLLM.baseUrl, model: resolvedLLM.model, apiKey: resolvedLLM.apiKey }
       : null;
 
   const db = getDb();

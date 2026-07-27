@@ -1,0 +1,1 @@
+ALTER TABLE `product_candidates` ADD `selected_project_id` text REFERENCES projects(id);

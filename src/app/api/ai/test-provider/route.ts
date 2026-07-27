@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveProviderApiKey, resolveProviderBaseUrl } from "@/lib/server-runtime-config";
 
 /**
  * AI 平台 Key 连通性校验（生图/生视频平台）。
@@ -65,11 +66,17 @@ export async function POST(req: NextRequest) {
     /* 空 body */
   }
   const { name, apiKey, baseUrl } = body;
-  if (!name || !apiKey) {
+  if (!name) {
     return NextResponse.json({ status: "unknown", message: "缺少平台或 Key" }, { status: 400 });
   }
 
-  const probe = buildProbe(name, apiKey, baseUrl);
+  const resolvedApiKey = resolveProviderApiKey(name, apiKey);
+  const resolvedBaseUrl = resolveProviderBaseUrl(name, baseUrl);
+  if (!resolvedApiKey) {
+    return NextResponse.json({ status: "unknown", message: "Missing provider API Key" }, { status: 400 });
+  }
+
+  const probe = buildProbe(name, resolvedApiKey, resolvedBaseUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {

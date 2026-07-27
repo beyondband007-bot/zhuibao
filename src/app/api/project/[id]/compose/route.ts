@@ -19,6 +19,7 @@ import { buildComplianceOverlays } from "@/lib/compliance-overlays";
 import { fetchFreeBgm, moodQueryForCategory, moodQueryForMood } from "@/lib/free-bgm";
 import type { Shot } from "@/lib/db/schema";
 import { desc, and } from "drizzle-orm";
+import { resolveTTSConfig } from "@/lib/server-runtime-config";
 
 // 获取该项目最新一条合成记录（导出页读取真实成片）
 export async function GET(
@@ -123,9 +124,14 @@ export async function POST(
     }
 
     // 可选 TTS 配音配置（前端从设置带入）
-    const ttsConfig: TTSConfig | undefined =
+    const requestedTtsConfig: TTSConfig | undefined =
       body.ttsConfig?.baseUrl && body.ttsConfig?.apiKey && body.ttsConfig?.model && body.ttsConfig?.voice
         ? body.ttsConfig
+        : undefined;
+    const resolvedTtsConfig = requestedTtsConfig ? resolveTTSConfig(requestedTtsConfig) : undefined;
+    const ttsConfig: TTSConfig | undefined =
+      resolvedTtsConfig?.baseUrl && resolvedTtsConfig.apiKey && resolvedTtsConfig.model && resolvedTtsConfig.voice
+        ? resolvedTtsConfig
         : undefined;
     // 免费配音兜底（微软 Edge keyless TTS，无需 Key）：未配付费 TTS 时让「一句话主题成片」也能出声
     const freeTts = body.freeTts as { enabled?: boolean; voice?: string; rate?: string } | undefined;

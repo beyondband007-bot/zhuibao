@@ -10,9 +10,16 @@ import { inferExtension, MAX_DOWNLOAD_BYTES } from "@/lib/providers/stock-types"
 import { safeFetch } from "@/lib/ssrf-guard";
 import { apiError, errText } from "@/lib/api-error";
 
-const UA = "Mozilla/5.0 (compatible; ClipForge/1.0; +https://github.com/xixihhhh/clipforge)";
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+  "(KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
+const HTML_HEADERS = {
+  "User-Agent": UA,
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+  "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+};
 const MAX_HTML_BYTES = 3 * 1024 * 1024;
-const MAX_IMAGES = 3;
+const MAX_IMAGES = 8;
 
 /** Download a single product image to local disk with SSRF protection (safeFetch validates each redirect hop to block og:image pointing to internal addresses). */
 async function safeDownloadImage(url: string, destDir: string, base: string): Promise<string> {
@@ -30,8 +37,8 @@ async function safeDownloadImage(url: string, destDir: string, base: string): Pr
 
 /**
  * POST /api/ingest/product — one-click product link import.
- * body: { url, createProject? } (createProject defaults to true: create a commerce project + download the first 3 product images)
- * Fetch product page → parse title/price/description/images → (optionally) persist as a project; the frontend/MCP can then use the projectId to go straight to script → video generation.
+ * body: { url, createProject? } (createProject defaults to true: create an article project + download product images)
+ * Fetch product page → parse title/price/description/images → (optionally) persist as a project for user review.
  */
 export async function POST(req: NextRequest) {
   let body: Record<string, unknown>;
@@ -49,15 +56,17 @@ export async function POST(req: NextRequest) {
 
   // Fetch HTML (descriptive UA + timeout + size cap)
   let html: string;
+  let fetchedUrl = url;
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
     // safeFetch: blocks internal/metadata addresses + validates each redirect hop (SSRF prevention)
     const res = await safeFetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml,*/*" },
+      headers: HTML_HEADERS,
       signal: ctrl.signal,
     }).finally(() => clearTimeout(timer));
     if (!res.ok) return apiError(req, `抓取商品页失败：HTTP ${res.status}`, `Failed to fetch product page: HTTP ${res.status}`, 502);
+    fetchedUrl = res.url || url;
     const ct = res.headers.get("content-type") || "";
     if (!/text\/html|application\/xhtml/i.test(ct)) {
       return apiError(req, "该链接不是网页（非 HTML），无法解析", "This link is not a web page (not HTML) and cannot be parsed", 415);
@@ -69,7 +78,22 @@ export async function POST(req: NextRequest) {
     return apiError(req, `抓取商品页失败：${msg}`, `Failed to fetch product page: ${msg}`, 502);
   }
 
-  const product = parseProductFromHtml(html, url);
+  try {
+    const requestedPath = new URL(url).pathname;
+    const fetchedPath = new URL(fetchedUrl).pathname;
+    if (/\/products\//i.test(requestedPath) && !/\/products\//i.test(fetchedPath)) {
+      return apiError(
+        req,
+        "商品链接已跳转到非商品页，商品可能已下架",
+        "The product link redirected to a non-product page; the product may no longer be available",
+        422
+      );
+    }
+  } catch {
+    // URL syntax was already validated above; keep parsing if a non-standard URL still reaches here.
+  }
+
+  const product = parseProductFromHtml(html, fetchedUrl);
   if (!product.title && product.images.length === 0) {
     return NextResponse.json({ error: errText(req, "没能从该链接解析出商品信息，请改用手动填写", "Could not parse product info from this link; please fill it in manually"), product }, { status: 422 });
   }
@@ -83,6 +107,7 @@ export async function POST(req: NextRequest) {
     .insert(projects)
     .values({
       name,
+      workflow: "article",
       contentType: "product",
       productName: name,
       productDescription: product.description ?? null,

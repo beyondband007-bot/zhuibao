@@ -11,6 +11,7 @@ import { ReplicateProvider } from './replicate'
 import { AlibabaProvider } from './alibaba'
 import { SiliconFlowProvider } from './siliconflow'
 import { OpenAIProvider } from './openai'
+import { KieProvider } from './kie'
 
 // ==================== Provider 注册表 ====================
 
@@ -73,6 +74,13 @@ registerProvider({
   displayName: 'OpenAI',
   description: 'OpenAI 官方平台，支持 gpt-image-2 / gpt-image-1.5 图片生成与图生图编辑',
   factory: (config) => new OpenAIProvider(config),
+})
+
+registerProvider({
+  name: 'kie',
+  displayName: 'Kie.ai',
+  description: 'Kie.ai Market，支持 GPT Image 2 文生图和图生图',
+  factory: (config) => new KieProvider(config),
 })
 
 // ==================== 工厂函数 ====================
@@ -159,3 +167,4 @@ export { VolcEngineProvider } from './volcengine'
 export { AlibabaProvider } from './alibaba'
 export { SiliconFlowProvider } from './siliconflow'
 export { OpenAIProvider } from './openai'
+export { KieProvider } from './kie'

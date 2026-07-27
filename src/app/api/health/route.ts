@@ -5,6 +5,7 @@ import { getDataDir, getMigrationsDir } from "@/lib/paths";
 import { db, dbInitError, dbMigrationError } from "@/lib/db";
 import { projects } from "@/lib/db/schema";
 import { sql } from "drizzle-orm";
+import { getPublicRuntimeConfig } from "@/lib/server-runtime-config";
 
 /**
  * 一站式自诊断接口：用户报障时只需截 http://127.0.0.1:<端口>/api/health 一张图，
@@ -25,6 +26,7 @@ export async function GET() {
   const migrationsDir = getMigrationsDir();
   const dataDir = getDataDir();
   const ffmpeg = process.env.FFMPEG_PATH || "system";
+  const runtimeConfig = getPublicRuntimeConfig();
 
   return NextResponse.json({
     version: process.env.npm_package_version || "unknown",
@@ -60,6 +62,15 @@ export async function GET() {
     ffmpeg: {
       path: ffmpeg,
       exists: ffmpeg === "system" ? null : fs.existsSync(ffmpeg),
+    },
+    ai: {
+      llmConfigured: runtimeConfig.llm.configured,
+      providersConfigured: Object.entries(runtimeConfig.providers)
+        .filter(([, provider]) => provider.configured)
+        .map(([name]) => name),
+      ttsConfigured: runtimeConfig.tts.configured,
+      defaultImageModel: runtimeConfig.defaults.imageModel,
+      defaultVideoModel: runtimeConfig.defaults.videoModel,
     },
   });
 }

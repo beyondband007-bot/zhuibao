@@ -50,6 +50,27 @@
       "when": 1782919292496,
       "tag": "0006_add_shop_affiliate",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1784863912001,
+      "tag": "0007_optimal_betty_ross",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1784962165131,
+      "tag": "0008_majestic_toad",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1784962667452,
+      "tag": "0009_slim_mongoose",
+      "breakpoints": true
     }
   ]
 }

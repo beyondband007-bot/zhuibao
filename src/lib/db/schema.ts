@@ -5,6 +5,8 @@ export const projects = sqliteTable("projects", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   name: text("name").notNull(),
   status: text("status", { enum: ["draft", "scripting", "assets", "video", "composing", "done"] }).notNull().default("draft"),
+  // Primary creation workflow. Existing rows migrate to "video"; product-link imports use "article".
+  workflow: text("workflow", { enum: ["article", "video"] }).notNull().default("video"),
   // Content type: product=commerce (product-centred), topic=topic-based video (no product; one-sentence topic → narration script → auto-matched free footage)
   contentType: text("content_type", { enum: ["product", "topic"] }).default("product"),
   // One-sentence topic entered by the user in topic mode (e.g. "在家如何泡一杯手冲咖啡")
@@ -178,7 +180,145 @@ export const settings = sqliteTable("settings", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
+// Article packages — one generation run may contain multiple platform-specific variants.
+export const articlePackages = sqliteTable("article_packages", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["queued", "generating", "partial", "completed", "failed"] }).notNull().default("queued"),
+  platforms: text("platforms", { mode: "json" }).$type<ArticlePlatform[]>().notNull().default([]),
+  productSnapshot: text("product_snapshot", { mode: "json" }).$type<ArticleProductSnapshot>().notNull(),
+  style: text("style").notNull().default("clean_commerce"),
+  provider: text("provider"),
+  model: text("model"),
+  error: text("error"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// Platform copy variants belonging to an article package.
+export const articleVariants = sqliteTable("article_variants", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  packageId: text("package_id").notNull().references(() => articlePackages.id, { onDelete: "cascade" }),
+  platform: text("platform", { enum: ["xiaohongshu", "douyin", "wechat_official"] }).notNull(),
+  title: text("title").notNull(),
+  summary: text("summary"),
+  body: text("body").notNull(),
+  tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default([]),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// Generated article images are intentionally separate from shot-based video assets.
+export const articleImages = sqliteTable("article_images", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  packageId: text("package_id").notNull().references(() => articlePackages.id, { onDelete: "cascade" }),
+  platform: text("platform", { enum: ["xiaohongshu", "douyin", "wechat_official"] }).notNull(),
+  role: text("role", { enum: ["cover", "selling_point", "detail_scene", "summary"] }).notNull(),
+  position: integer("position").notNull(),
+  ratio: text("ratio").notNull(),
+  prompt: text("prompt").notNull(),
+  provider: text("provider"),
+  model: text("model"),
+  taskId: text("task_id"),
+  sourceUrl: text("source_url"),
+  filePath: text("file_path"),
+  status: text("status", { enum: ["pending", "generating", "done", "failed"] }).notNull().default("pending"),
+  error: text("error"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// Product discovery searches — user-entered product names are resolved into evidence-backed candidates.
+export const productSearches = sqliteTable("product_searches", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  query: text("query").notNull(),
+  normalizedQuery: text("normalized_query").notNull(),
+  filters: text("filters", { mode: "json" }).$type<ProductSearchFilters>().notNull().default({}),
+  status: text("status", {
+    enum: ["queued", "searching", "normalizing", "completed", "partial", "failed"],
+  }).notNull().default("queued"),
+  provider: text("provider").notNull().default("qwen_web_search"),
+  model: text("model"),
+  providerRequestId: text("provider_request_id"),
+  resultCount: integer("result_count").notNull().default(0),
+  durationMs: integer("duration_ms"),
+  warnings: text("warnings", { mode: "json" }).$type<string[]>().notNull().default([]),
+  error: text("error"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  expiresAt: integer("expires_at", { mode: "timestamp" }),
+});
+
+export const productCandidates = sqliteTable("product_candidates", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  searchId: text("search_id").notNull().references(() => productSearches.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  normalizedTitle: text("normalized_title").notNull(),
+  brand: text("brand"),
+  category: text("category"),
+  priceText: text("price_text"),
+  description: text("description"),
+  sellingPoints: text("selling_points", { mode: "json" }).$type<string[]>().notNull().default([]),
+  popularityScore: integer("popularity_score").notNull().default(0),
+  confidenceScore: integer("confidence_score").notNull().default(0),
+  popularityReason: text("popularity_reason"),
+  verifiedSales: integer("verified_sales"),
+  selected: integer("selected", { mode: "boolean" }).notNull().default(false),
+  // Makes candidate confirmation idempotent: repeated clicks reopen the same project.
+  selectedProjectId: text("selected_project_id").references(() => projects.id, { onDelete: "set null" }),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const productCandidateSources = sqliteTable("product_candidate_sources", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  candidateId: text("candidate_id").notNull().references(() => productCandidates.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+  domain: text("domain").notNull(),
+  snippet: text("snippet"),
+  publishedAt: text("published_at"),
+  sourceRank: integer("source_rank").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const productCandidateImages = sqliteTable("product_candidate_images", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  candidateId: text("candidate_id").notNull().references(() => productCandidates.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  sourceUrl: text("source_url"),
+  localPath: text("local_path"),
+  status: text("status", { enum: ["remote", "downloaded", "failed"] }).notNull().default("remote"),
+  position: integer("position").notNull().default(0),
+  selected: integer("selected", { mode: "boolean" }).notNull().default(true),
+  error: text("error"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
 // ===== Type definitions =====
+
+export type ProjectWorkflow = "article" | "video";
+export type ArticlePlatform = "xiaohongshu" | "douyin" | "wechat_official";
+export type ArticlePackageStatus = "queued" | "generating" | "partial" | "completed" | "failed";
+export type ArticleImageRole = "cover" | "selling_point" | "detail_scene" | "summary";
+export type ProductSearchStatus = "queued" | "searching" | "normalizing" | "completed" | "partial" | "failed";
+
+export interface ProductSearchFilters {
+  audience?: string;
+  priceMin?: number;
+  priceMax?: number;
+  timeRange?: "30d" | "90d" | "1y" | "all";
+  platforms?: string[];
+}
+
+export interface ArticleProductSnapshot {
+  name: string;
+  price: string;
+  description: string;
+  sourceUrl: string;
+  images: string[];
+  primaryImage: string;
+}
 
 /** Video mode: determines the asset generation strategy */
 export type VideoMode =

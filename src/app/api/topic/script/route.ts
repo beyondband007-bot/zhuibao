@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { scripts as scriptsTable, projects } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { apiError, errText } from "@/lib/api-error";
+import { resolveLLMConfig } from "@/lib/server-runtime-config";
 
 const VALID_NARRATION = new Set<TopicNarrationStyle>([
   "knowledge",
@@ -41,7 +42,8 @@ export async function POST(req: NextRequest) {
   }
 
   const llmConfig = body.llmConfig as { baseUrl?: string; apiKey?: string; model?: string } | undefined;
-  if (!llmConfig?.baseUrl || !llmConfig?.apiKey || !llmConfig?.model) {
+  const resolvedLLMConfig = resolveLLMConfig(llmConfig);
+  if (!resolvedLLMConfig.baseUrl || !resolvedLLMConfig.apiKey || !resolvedLLMConfig.model) {
     return apiError(req, "请配置 LLM 参数（baseUrl、apiKey、model）", "Please configure the LLM parameters (baseUrl, apiKey, model)");
   }
 
@@ -89,7 +91,7 @@ export async function POST(req: NextRequest) {
       targetDuration,
       count,
       platforms,
-      llmConfig: llmConfig as { baseUrl: string; apiKey: string; model: string },
+      llmConfig: resolvedLLMConfig,
     });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

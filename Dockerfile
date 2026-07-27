@@ -7,16 +7,20 @@
 # apt 源域名可通过 --build-arg APT_MIRROR=mirrors.aliyun.com 覆盖（国内构建更快更稳），默认官方源。
 # 保持 http：apt 有 GPG 签名校验完整性，而 bookworm-slim 无 ca-certificates，改 https 反而会挂。
 ARG APT_MIRROR=deb.debian.org
+ARG NPM_REGISTRY=https://registry.npmjs.org
 
 # ---- 构建阶段 ----
 FROM node:22-bookworm-slim AS builder
 ARG APT_MIRROR
+ARG NPM_REGISTRY
+ENV COREPACK_NPM_REGISTRY=${NPM_REGISTRY}
 WORKDIR /app
 RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources
 # better-sqlite3 是原生模块，需要编译工具链（-o Acquire::Retries 兜底镜像源偶发 5xx）
 RUN apt-get update && apt-get install -y --no-install-recommends -o Acquire::Retries=5 python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
+RUN corepack pnpm config set registry "${NPM_REGISTRY}"
 COPY package.json pnpm-lock.yaml ./
 # 容器只跑 web，跳过 Electron 二进制下载，加快安装
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1

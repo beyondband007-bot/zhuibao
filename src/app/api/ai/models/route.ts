@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createProvider } from "@/lib/providers";
 import type { MediaType, Model } from "@/lib/providers/types";
+import { resolveProviderApiKey, resolveProviderBaseUrl } from "@/lib/server-runtime-config";
 
 /**
  * Aggregates the available model list from all enabled providers.
@@ -30,8 +31,8 @@ export async function POST(req: NextRequest) {
     providers.map(async (p) => {
       const provider = createProvider({
         name: p.name,
-        apiKey: p.apiKey ?? "",
-        baseUrl: p.baseUrl ?? "",
+        apiKey: resolveProviderApiKey(p.name, p.apiKey),
+        baseUrl: resolveProviderBaseUrl(p.name, p.baseUrl),
       });
       return provider.listModels(mediaType);
     })

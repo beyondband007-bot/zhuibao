@@ -16,6 +16,7 @@ const PATCHABLE_FIELDS = [
   "productName",
   "productCategory",
   "productDescription",
+  "productPrice",
   "productImages",
   "productAnalysis",
   "shopUrl",
@@ -28,6 +29,7 @@ const PATCHABLE_FIELDS = [
   "sourceVideoUrl",
   "characterId",
   "status",
+  "workflow",
 ] as const;
 
 // Valid enum values for the status field (SQLite does not enforce enums, so we validate manually)
@@ -39,6 +41,7 @@ const VALID_STATUS = new Set([
   "composing",
   "done",
 ]);
+const VALID_WORKFLOW = new Set(["article", "video"]);
 
 // Fetch a single project
 export async function GET(
@@ -85,6 +88,9 @@ export async function PATCH(
     // Validate that the status value is a legal enum member
     if ("status" in updates && !VALID_STATUS.has(String(updates.status))) {
       return apiError(req, "非法的项目状态值", "Invalid project status value", 400);
+    }
+    if ("workflow" in updates && !VALID_WORKFLOW.has(String(updates.workflow))) {
+      return apiError(req, "非法的项目工作流", "Invalid project workflow", 400);
     }
 
     if (Object.keys(updates).length === 0) {

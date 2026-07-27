@@ -10,6 +10,7 @@ import { getDb } from "@/lib/db";
 import { scripts as scriptsTable, projects, publishMetrics } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { apiError, errText } from "@/lib/api-error";
+import { resolveLLMConfig } from "@/lib/server-runtime-config";
 import { topConvertingStyle, topConvertingHook, buildPerformanceHint, type MetricInput } from "@/lib/performance-insights";
 
 /** Allowed enum values for the styleType column in the scripts table */
@@ -140,19 +141,20 @@ export async function POST(req: NextRequest) {
     return apiError(req, "请填写商品名称", "Please enter the product name");
   }
 
-  if (!llmConfig?.baseUrl || !llmConfig?.apiKey || !llmConfig?.model) {
+  const resolvedLLMConfig = resolveLLMConfig(llmConfig);
+  if (!resolvedLLMConfig.baseUrl || !resolvedLLMConfig.apiKey || !resolvedLLMConfig.model) {
     return apiError(req, "请配置 LLM 参数（baseUrl、apiKey、model）", "Please configure the LLM parameters (baseUrl, apiKey, model)");
   }
 
   try {
     // Product image analysis: convert local paths to base64 before passing to the vision model
     let analysis = body.productAnalysis;
-    if (!analysis && productImages?.length > 0 && llmConfig) {
+    if (!analysis && productImages?.length > 0) {
       try {
         const imageUrls = await Promise.all(
           (productImages as string[]).map(imagePathToBase64)
         );
-        analysis = await analyzeProduct(imageUrls, llmConfig);
+        analysis = await analyzeProduct(imageUrls, resolvedLLMConfig);
       } catch (e) {
         // Image analysis failure should not block script generation
         console.warn("商品图片分析失败（已跳过）:", e);
@@ -187,7 +189,7 @@ export async function POST(req: NextRequest) {
         typeof body.preferredHookId === "string" && HOOK_PATTERNS.some((p) => p.id === body.preferredHookId)
           ? body.preferredHookId
           : undefined,
-      llmConfig,
+      llmConfig: resolvedLLMConfig,
     });
 
     // Persist: write generated scripts to the scripts table so the script/assets pages can read them by projectId

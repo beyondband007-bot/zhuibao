@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { extractJSON } from "@/lib/script-engine/generator";
 import { buildPublishPrompt } from "@/lib/publish-pack";
 import { apiError, errText } from "@/lib/api-error";
+import { resolveLLMConfig } from "@/lib/server-runtime-config";
 
 /**
  * Generate publish copy: 3 titles, #hashtags, and a one-line promotional caption.
@@ -12,20 +13,21 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { productName, productDescription, category, platform, llmConfig, locale } = body;
+    const resolvedLLMConfig = resolveLLMConfig(llmConfig);
 
     if (!productName) {
       return apiError(req, "缺少商品名称", "Missing product name");
     }
-    if (!llmConfig?.baseUrl || !llmConfig?.apiKey || !llmConfig?.model) {
+    if (!resolvedLLMConfig.baseUrl || !resolvedLLMConfig.apiKey || !resolvedLLMConfig.model) {
       return apiError(req, "请先配置 LLM", "Please configure the LLM first");
     }
 
-    const client = new OpenAI({ baseURL: llmConfig.baseUrl, apiKey: llmConfig.apiKey });
+    const client = new OpenAI({ baseURL: resolvedLLMConfig.baseUrl, apiKey: resolvedLLMConfig.apiKey });
     const en = locale === "en";
     const prompt = buildPublishPrompt({ productName, category, productDescription, platform }, en ? "en" : "zh");
 
     const resp = await client.chat.completions.create({
-      model: llmConfig.model,
+      model: resolvedLLMConfig.model,
       messages: [
         { role: "system", content: en ? "You only output JSON, no explanation." : "你只输出 JSON，不输出任何解释。" },
         { role: "user", content: prompt },

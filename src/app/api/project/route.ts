@@ -28,11 +28,13 @@ export async function POST(req: NextRequest) {
     const VIDEO_MODES = ["product_closeup", "graphic_montage", "scene_demo", "live_presenter"];
     const videoMode = VIDEO_MODES.includes(body.videoMode) ? body.videoMode : undefined;
     const sourceType = body.sourceType === "clone" ? "clone" : undefined;
+    const workflow = body.workflow === "article" ? "article" : "video";
 
     const newProject = await db
       .insert(projects)
       .values({
         name: body.name || "未命名项目",
+        workflow,
         productName: body.productName,
         productCategory: body.productCategory,
         productDescription: body.productDescription,

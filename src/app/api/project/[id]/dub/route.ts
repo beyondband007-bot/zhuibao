@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { scripts as scriptsTable, projects, type Shot } from "@/lib/db/schema";
 import { translateShots, defaultVoiceForLang, langName } from "@/lib/script-engine/translate";
 import { apiError, errText } from "@/lib/api-error";
+import { resolveLLMConfig } from "@/lib/server-runtime-config";
 
 const SAFE_ID = /^[a-zA-Z0-9\-]+$/;
 
@@ -28,7 +29,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const targetLang = typeof body.targetLang === "string" ? body.targetLang.trim() : "";
   if (!targetLang) return apiError(req, "请指定 targetLang（如 en/ja/ko/es）", "Please specify targetLang (e.g. en/ja/ko/es)");
   const llmConfig = body.llmConfig as { baseUrl?: string; apiKey?: string; model?: string } | undefined;
-  if (!llmConfig?.baseUrl || !llmConfig?.model) {
+  const resolvedLLMConfig = resolveLLMConfig(llmConfig);
+  if (!resolvedLLMConfig.baseUrl || !resolvedLLMConfig.model) {
     return apiError(req, "请配置 LLM 参数（baseUrl、model；本地/免费端点 apiKey 可留空）", "Please configure LLM parameters (baseUrl, model; apiKey may be left empty for local/free endpoints)");
   }
 
@@ -45,9 +47,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let translated: Shot[];
   try {
     translated = await translateShots(shots, targetLang, {
-      baseUrl: llmConfig.baseUrl,
-      apiKey: llmConfig.apiKey ?? "",
-      model: llmConfig.model,
+      baseUrl: resolvedLLMConfig.baseUrl,
+      apiKey: resolvedLLMConfig.apiKey,
+      model: resolvedLLMConfig.model,
     });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : errText(req, "翻译失败", "Translation failed") }, { status: 502 });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errText } from "@/lib/api-error";
+import { resolveLLMConfig } from "@/lib/server-runtime-config";
 
 /**
  * Server-side LLM connection test.
@@ -13,22 +14,23 @@ import { errText } from "@/lib/api-error";
 export async function POST(req: NextRequest) {
   try {
     const { baseUrl, apiKey, model } = await req.json();
-    if (!baseUrl || !apiKey) {
+    const resolved = resolveLLMConfig({ baseUrl, apiKey, model });
+    if (!resolved.baseUrl || !resolved.apiKey) {
       return NextResponse.json({ ok: false, error: errText(req, "缺少 baseUrl 或 apiKey", "Missing baseUrl or apiKey") }, { status: 400 });
     }
 
-    const base = String(baseUrl).replace(/\/$/, "");
+    const base = resolved.baseUrl.replace(/\/$/, "");
     let resp: Response;
-    if (model) {
+    if (resolved.model) {
       resp = await fetch(`${base}/chat/completions`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }], max_tokens: 1 }),
+        headers: { Authorization: `Bearer ${resolved.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: resolved.model, messages: [{ role: "user", content: "hi" }], max_tokens: 1 }),
         signal: AbortSignal.timeout(15000),
       });
     } else {
       resp = await fetch(`${base}/models`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: { Authorization: `Bearer ${resolved.apiKey}` },
         signal: AbortSignal.timeout(15000),
       });
     }
